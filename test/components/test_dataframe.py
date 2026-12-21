@@ -1,3 +1,4 @@
+import json
 from datetime import datetime
 
 import numpy as np
@@ -7,6 +8,7 @@ import pytest
 
 import gradio as gr
 from gradio.components.dataframe import DataframeData
+from gradio.routes import ORJSONResponse
 
 
 class TestDataframe:
@@ -532,3 +534,21 @@ class TestDataframe:
 
         dataframe = gr.Dataframe(value=np.array([[1, 2], [3, 4]]), datatype="auto")
         assert dataframe.datatype == ["number", "number"]
+
+
+@pytest.mark.parametrize("styled", [False, True])
+def test_missing_datetime_serializes_as_null(styled):
+    frame = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2026-12-02", None], utc=True),
+            "id": ["0007", "0008"],
+        }
+    )
+    component = gr.Dataframe(datatype=["date", "str"], interactive=False)
+    encoded = component.postprocess(frame.style if styled else frame)
+    payload = json.loads(ORJSONResponse(encoded.model_dump()).body)
+    assert payload["data"][1] == [None, "0008"]
+    assert payload["data"][0] == ["2026-12-02 00:00:00+00:00", "0007"]
+    result = component.preprocess(DataframeData.model_validate(payload))
+    assert result["date"].isna().tolist() == [False, True]
+    assert frame["date"].isna().tolist() == [False, True]

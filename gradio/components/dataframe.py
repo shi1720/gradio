@@ -402,18 +402,20 @@ class Dataframe(Component):
 
         if isinstance(value, dict):
             return value.get("data", [[]])  # type: ignore
-        if isinstance(value, (str, pd.DataFrame)):
-            if isinstance(value, str):
-                value = pd.read_csv(value)  # type: ignore
-            return value.to_dict(orient="split")["data"]
-        elif isinstance(value, Styler):
+        if isinstance(value, str):
+            value = pd.read_csv(value)
+        if isinstance(value, Styler):
             df: pd.DataFrame = value.data  # type: ignore
             hidden_columns = getattr(value, "hidden_columns", [])
             visible_cols = [
                 i for i, _ in enumerate(df.columns) if i not in hidden_columns
             ]
-            df = df.iloc[:, visible_cols]
-            return df.to_dict(orient="split")["data"]
+            value = df.iloc[:, visible_cols]
+        if isinstance(value, pd.DataFrame):
+            return [
+                [None if cell is pd.NaT else cell for cell in row]
+                for row in value.to_dict(orient="split")["data"]
+            ]
         elif _is_polars_available() and isinstance(value, _import_polars().DataFrame):
             df_dict = value.to_dict()  # type: ignore
             data = list(zip(*df_dict.values()))
